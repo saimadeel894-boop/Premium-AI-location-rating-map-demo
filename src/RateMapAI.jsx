@@ -1,4 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { LoadScript, GoogleMap, OverlayView } from "@react-google-maps/api";
+
+const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
 
 const LOCATIONS = [
   {
@@ -6,7 +9,6 @@ const LOCATIONS = [
     lat: 40.7829, lng: -73.9654,
     rating: 94,
     scores: { Cleanliness: 9.4, Lighting: 8.8, Accessibility: 9.6, "Crowd Level": 7.2, Safety: 9.1 },
-    mapX: 50.5, mapY: 31,
     description: "New York's iconic urban oasis spanning 843 acres of meticulously maintained greenery.",
     imagesScraped: 3, lastScan: "2 hours ago",
   },
@@ -15,7 +17,6 @@ const LOCATIONS = [
     lat: 40.7580, lng: -73.9855,
     rating: 72,
     scores: { Cleanliness: 6.8, Lighting: 9.9, Accessibility: 8.2, "Crowd Level": 4.1, Safety: 6.7 },
-    mapX: 48.2, mapY: 38,
     description: "The blazing commercial intersection of NYC, famous for its electric billboards and energy.",
     imagesScraped: 3, lastScan: "45 minutes ago",
   },
@@ -24,7 +25,6 @@ const LOCATIONS = [
     lat: 40.7061, lng: -73.9969,
     rating: 88,
     scores: { Cleanliness: 8.5, Lighting: 8.1, Accessibility: 7.9, "Crowd Level": 6.8, Safety: 8.8 },
-    mapX: 52.8, mapY: 51,
     description: "Historic gothic-revival suspension bridge connecting Manhattan and Brooklyn since 1883.",
     imagesScraped: 3, lastScan: "1 hour ago",
   },
@@ -33,7 +33,6 @@ const LOCATIONS = [
     lat: 40.7484, lng: -73.9967,
     rating: 91,
     scores: { Cleanliness: 9.2, Lighting: 9.0, Accessibility: 8.7, "Crowd Level": 6.5, Safety: 9.3 },
-    mapX: 47.5, mapY: 40,
     description: "Art deco skyscraper and global icon, offering panoramic views from its legendary observatories.",
     imagesScraped: 3, lastScan: "3 hours ago",
   },
@@ -42,7 +41,6 @@ const LOCATIONS = [
     lat: 40.6892, lng: -74.0445,
     rating: 96,
     scores: { Cleanliness: 9.8, Lighting: 8.4, Accessibility: 7.8, "Crowd Level": 7.0, Safety: 9.9 },
-    mapX: 42.5, mapY: 57,
     description: "America's colossal neoclassical sculpture, a symbol of freedom gifted by France in 1886.",
     imagesScraped: 3, lastScan: "30 minutes ago",
   },
@@ -51,7 +49,6 @@ const LOCATIONS = [
     lat: 40.7480, lng: -74.0048,
     rating: 89,
     scores: { Cleanliness: 9.1, Lighting: 8.3, Accessibility: 8.5, "Crowd Level": 7.4, Safety: 9.0 },
-    mapX: 45.2, mapY: 41,
     description: "Elevated linear park built on a disused railway line, weaving through Chelsea's art galleries.",
     imagesScraped: 3, lastScan: "5 hours ago",
   },
@@ -60,7 +57,6 @@ const LOCATIONS = [
     lat: 40.7587, lng: -73.9787,
     rating: 85,
     scores: { Cleanliness: 8.8, Lighting: 9.1, Accessibility: 8.9, "Crowd Level": 6.2, Safety: 8.5 },
-    mapX: 49.1, mapY: 37,
     description: "Landmark Art Deco complex featuring 19 buildings, famous for its Christmas tree and ice rink.",
     imagesScraped: 3, lastScan: "2 hours ago",
   },
@@ -69,7 +65,6 @@ const LOCATIONS = [
     lat: 40.7527, lng: -73.9772,
     rating: 65,
     scores: { Cleanliness: 6.2, Lighting: 7.8, Accessibility: 9.1, "Crowd Level": 3.8, Safety: 6.4 },
-    mapX: 49.8, mapY: 39,
     description: "Beaux-Arts masterpiece and one of the world's busiest commuter hubs, a cathedral of transit.",
     imagesScraped: 3, lastScan: "20 minutes ago",
   },
@@ -79,15 +74,41 @@ const getRatingColor = (r) => r >= 80 ? "#22c55e" : r >= 50 ? "#eab308" : "#ef44
 const getRatingBg = (r) => r >= 80 ? "rgba(34,197,94,0.15)" : r >= 50 ? "rgba(234,179,8,0.15)" : "rgba(239,68,68,0.15)";
 const getRatingLabel = (r) => r >= 80 ? "Excellent" : r >= 50 ? "Average" : "Poor";
 
-const MAP_DOTS = Array.from({ length: 60 }, (_, i) => ({
-  id: i, x: Math.random() * 100, y: Math.random() * 100,
-  size: Math.random() * 1.5 + 0.5, opacity: Math.random() * 0.3 + 0.05,
-}));
+const NYC_CENTER = { lat: 40.7400, lng: -73.9950 };
 
-const GRID_LINES = {
-  h: Array.from({ length: 8 }, (_, i) => (i + 1) * 12.5),
-  v: Array.from({ length: 8 }, (_, i) => (i + 1) * 12.5),
-};
+const DARK_MAP_STYLES = [
+  { elementType: "geometry", stylers: [{ color: "#0d1b3a" }] },
+  { elementType: "labels.text.stroke", stylers: [{ color: "#0d1b3a" }] },
+  { elementType: "labels.text.fill", stylers: [{ color: "#4a6fa5" }] },
+  { featureType: "administrative.locality", elementType: "labels.text.fill", stylers: [{ color: "#8babd8" }] },
+  { featureType: "poi", elementType: "labels.text.fill", stylers: [{ color: "#5a7fa5" }] },
+  { featureType: "poi.park", elementType: "geometry", stylers: [{ color: "#0a1f3a" }] },
+  { featureType: "poi.park", elementType: "labels.text.fill", stylers: [{ color: "#3d6b52" }] },
+  { featureType: "road", elementType: "geometry", stylers: [{ color: "#1a2d52" }] },
+  { featureType: "road", elementType: "geometry.stroke", stylers: [{ color: "#0d1b3a" }] },
+  { featureType: "road", elementType: "labels.text.fill", stylers: [{ color: "#4a6fa5" }] },
+  { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#1e3a6a" }] },
+  { featureType: "road.highway", elementType: "geometry.stroke", stylers: [{ color: "#0d1b3a" }] },
+  { featureType: "road.highway", elementType: "labels.text.fill", stylers: [{ color: "#5a8acd" }] },
+  { featureType: "transit", elementType: "geometry", stylers: [{ color: "#0a1a35" }] },
+  { featureType: "transit.station", elementType: "labels.text.fill", stylers: [{ color: "#4a6fa5" }] },
+  { featureType: "water", elementType: "geometry", stylers: [{ color: "#050e20" }] },
+  { featureType: "water", elementType: "labels.text.fill", stylers: [{ color: "#2a4a7a" }] },
+  { featureType: "water", elementType: "labels.text.stroke", stylers: [{ color: "#050e20" }] },
+];
+
+const LIGHT_MAP_STYLES = [
+  { elementType: "geometry", stylers: [{ color: "#f0f4ff" }] },
+  { elementType: "labels.text.stroke", stylers: [{ color: "#f0f4ff" }] },
+  { elementType: "labels.text.fill", stylers: [{ color: "#4a6fa5" }] },
+  { featureType: "road", elementType: "geometry", stylers: [{ color: "#dbe6f7" }] },
+  { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#c5d8f5" }] },
+  { featureType: "water", elementType: "geometry", stylers: [{ color: "#b3cef5" }] },
+  { featureType: "poi.park", elementType: "geometry", stylers: [{ color: "#d4edda" }] },
+  { featureType: "transit", elementType: "geometry", stylers: [{ color: "#dde8f5" }] },
+];
+
+const MAP_CONTAINER_STYLE = { width: "100%", height: "100%" };
 
 export default function RateMapAI() {
   const [selected, setSelected] = useState(null);
@@ -96,41 +117,27 @@ export default function RateMapAI() {
   const [search, setSearch] = useState("");
   const [minRating, setMinRating] = useState(0);
   const [darkMode, setDarkMode] = useState(true);
-  const [flyingTo, setFlyingTo] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mounted, setMounted] = useState(false);
+  const [mapLoaded, setMapLoaded] = useState(false);
   const mapRef = useRef(null);
-  const [mapOffset, setMapOffset] = useState({ x: 0, y: 0 });
-  const [mapOffsetTarget, setMapOffsetTarget] = useState({ x: 0, y: 0 });
-  const animRef = useRef(null);
 
   useEffect(() => {
     setTimeout(() => setMounted(true), 100);
   }, []);
 
-  const flyTo = useCallback((loc) => {
-    setFlyingTo(loc.id);
-    setSelected(loc);
-    const tx = (50 - loc.mapX) * 0.4;
-    const ty = (45 - loc.mapY) * 0.4;
-    setMapOffsetTarget({ x: tx, y: ty });
-    setTimeout(() => setFlyingTo(null), 800);
+  const onMapLoad = useCallback((map) => {
+    mapRef.current = map;
+    setMapLoaded(true);
   }, []);
 
-  useEffect(() => {
-    let frame;
-    const animate = () => {
-      setMapOffset(prev => {
-        const dx = mapOffsetTarget.x - prev.x;
-        const dy = mapOffsetTarget.y - prev.y;
-        if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return mapOffsetTarget;
-        return { x: prev.x + dx * 0.08, y: prev.y + dy * 0.08 };
-      });
-      frame = requestAnimationFrame(animate);
-    };
-    frame = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(frame);
-  }, [mapOffsetTarget]);
+  const flyTo = useCallback((loc) => {
+    setSelected(loc);
+    if (mapRef.current) {
+      mapRef.current.panTo({ lat: loc.lat, lng: loc.lng });
+      mapRef.current.setZoom(15);
+    }
+  }, []);
 
   const filtered = LOCATIONS.filter(l =>
     l.name.toLowerCase().includes(search.toLowerCase()) && l.rating >= minRating
@@ -139,9 +146,7 @@ export default function RateMapAI() {
   const bg = darkMode ? "#070d1a" : "#f0f4f8";
   const surface = darkMode ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.04)";
   const surfaceHover = darkMode ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.07)";
-  const glass = darkMode
-    ? "rgba(10,20,45,0.75)"
-    : "rgba(255,255,255,0.80)";
+  const glass = darkMode ? "rgba(10,20,45,0.85)" : "rgba(255,255,255,0.90)";
   const border = darkMode ? "rgba(59,130,246,0.2)" : "rgba(59,130,246,0.3)";
   const text = darkMode ? "#e2e8f0" : "#1e293b";
   const textMuted = darkMode ? "#64748b" : "#94a3b8";
@@ -164,10 +169,7 @@ export default function RateMapAI() {
         ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: rgba(59,130,246,0.3); border-radius: 2px; }
         .loc-row:hover { background: ${surfaceHover} !important; }
-        .marker-btn:hover .marker-ring { transform: scale(1.3); opacity: 1 !important; }
-        .sidebar-btn:hover { opacity: 0.8; }
         @keyframes pulse { 0%,100%{transform:scale(1);opacity:0.6} 50%{transform:scale(1.5);opacity:0} }
-        @keyframes scanline { 0%{transform:translateY(-100%)} 100%{transform:translateY(400%)} }
         @keyframes fadeUp { from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:none} }
         @keyframes shimmer { 0%{background-position:-200% 0} 100%{background-position:200% 0} }
         .shimmer {
@@ -178,7 +180,11 @@ export default function RateMapAI() {
         .score-bar { transition: width 0.8s cubic-bezier(0.16,1,0.3,1); }
         .card-anim { animation: fadeUp 0.3s cubic-bezier(0.16,1,0.3,1) both; }
         .modal-overlay { animation: fadeUp 0.25s ease both; }
-        .neon-glow { filter: drop-shadow(0 0 6px ${accent}88); }
+        .custom-marker { cursor: pointer; position: relative; display: flex; flex-direction: column; align-items: center; }
+        .custom-marker:hover .marker-ring { transform: scale(1.3) !important; opacity: 1 !important; }
+        /* Hide default Google Maps UI clutter */
+        .gm-bundled-control, .gm-control-active, .gmnoprint { display: none !important; }
+        .gm-style .gm-style-cc { display: none !important; }
       `}</style>
 
       {/* NAVBAR */}
@@ -267,147 +273,122 @@ export default function RateMapAI() {
       <div style={{ flex: 1, display: "flex", overflow: "hidden", position: "relative" }}>
 
         {/* MAP */}
-        <div ref={mapRef} style={{ flex: 1, position: "relative", overflow: "hidden" }}>
-          {/* Map background */}
-          <div style={{
-            position: "absolute", inset: 0,
-            background: darkMode
-              ? "radial-gradient(ellipse at 30% 40%, #0d1b3a 0%, #070d1a 60%)"
-              : "radial-gradient(ellipse at 30% 40%, #dbeafe 0%, #e2e8f0 60%)",
-            transition: "background 0.4s",
-          }} />
-
-          {/* Grid lines */}
-          <svg style={{ position: "absolute", inset: 0, width: "100%", height: "100%", opacity: darkMode ? 0.08 : 0.12 }}
-            preserveAspectRatio="none">
-            {GRID_LINES.h.map(y => (
-              <line key={y} x1="0" y1={`${y}%`} x2="100%" y2={`${y}%`} stroke={accent} strokeWidth="0.5"/>
-            ))}
-            {GRID_LINES.v.map(x => (
-              <line key={x} x1={`${x}%`} y1="0" x2={`${x}%`} y2="100%" stroke={accent} strokeWidth="0.5"/>
-            ))}
-          </svg>
-
-          {/* Ambient map dots */}
-          <svg style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}>
-            {MAP_DOTS.map(d => (
-              <circle key={d.id} cx={`${d.x}%`} cy={`${d.y}%`}
-                r={d.size} fill={accent} opacity={d.opacity}/>
-            ))}
-          </svg>
-
-          {/* Scanline effect */}
-          {darkMode && (
+        <div style={{ flex: 1, position: "relative", overflow: "hidden" }}>
+          <LoadScript googleMapsApiKey={GOOGLE_MAPS_API_KEY} loadingElement={
             <div style={{
-              position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none",
+              width: "100%", height: "100%", display: "flex",
+              alignItems: "center", justifyContent: "center",
+              background: darkMode ? "#070d1a" : "#f0f4f8",
+              flexDirection: "column", gap: 12,
             }}>
               <div style={{
-                position: "absolute", left: 0, right: 0, height: "25%",
-                background: "linear-gradient(to bottom, transparent, rgba(59,130,246,0.03), transparent)",
-                animation: "scanline 8s linear infinite",
+                width: 40, height: 40, borderRadius: "50%",
+                border: `3px solid ${accent}`, borderTopColor: "transparent",
+                animation: "spin 0.8s linear infinite",
               }}/>
+              <div style={{ fontSize: 12, color: textMuted }}>Loading Google Maps...</div>
+              <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
             </div>
-          )}
+          }>
+            <GoogleMap
+              mapContainerStyle={MAP_CONTAINER_STYLE}
+              center={NYC_CENTER}
+              zoom={13}
+              onLoad={onMapLoad}
+              options={{
+                styles: darkMode ? DARK_MAP_STYLES : LIGHT_MAP_STYLES,
+                disableDefaultUI: true,
+                zoomControl: false,
+                scrollwheel: true,
+                gestureHandling: "greedy",
+                clickableIcons: false,
+              }}
+            >
+              {/* Custom Markers */}
+              {LOCATIONS.map((loc) => {
+                const isSelected = selected?.id === loc.id;
+                const isHovered = hovered === loc.id;
+                const color = getRatingColor(loc.rating);
 
-          {/* NYC outline shape hint */}
-          <div style={{
-            position: "absolute", inset: 0,
-            backgroundImage: darkMode
-              ? "radial-gradient(circle at 49% 43%, rgba(59,130,246,0.06) 0%, transparent 40%)"
-              : "radial-gradient(circle at 49% 43%, rgba(59,130,246,0.1) 0%, transparent 40%)",
-          }} />
+                return (
+                  <OverlayView
+                    key={loc.id}
+                    position={{ lat: loc.lat, lng: loc.lng }}
+                    mapPaneName={OverlayView.OVERLAY_MOUSE_TARGET}
+                    getPixelPositionOffset={(w, h) => ({ x: -w / 2, y: -h / 2 })}
+                  >
+                    <div
+                      className="custom-marker"
+                      onClick={() => flyTo(loc)}
+                      onMouseEnter={() => setHovered(loc.id)}
+                      onMouseLeave={() => setHovered(null)}
+                      style={{
+                        display: "flex", flexDirection: "column", alignItems: "center",
+                        gap: 4, padding: 8, position: "relative",
+                        zIndex: isSelected ? 20 : 10,
+                        transition: "transform 0.3s cubic-bezier(0.34,1.56,0.64,1)",
+                        transform: isSelected ? "scale(1.15)" : "scale(1)",
+                      }}
+                    >
+                      {/* Pulse ring */}
+                      <div style={{
+                        position: "absolute",
+                        width: isSelected ? 40 : 32, height: isSelected ? 40 : 32,
+                        borderRadius: "50%", border: `2px solid ${color}`,
+                        opacity: isSelected ? 0.6 : 0.25,
+                        transition: "all 0.4s ease",
+                        animation: isSelected ? "pulse 2s infinite" : "none",
+                        top: "50%", left: "50%",
+                        transform: "translate(-50%, -50%)",
+                        pointerEvents: "none",
+                      }} className="marker-ring" />
 
-          {/* Moving map container */}
-          <div style={{
-            position: "absolute", inset: 0,
-            transform: `translate(${mapOffset.x}%, ${mapOffset.y}%)`,
-            transition: "transform 0.05s linear",
-          }}>
+                      {/* Main dot */}
+                      <div style={{
+                        width: isSelected ? 22 : 16, height: isSelected ? 22 : 16,
+                        borderRadius: "50%", background: color,
+                        boxShadow: `0 0 ${isSelected ? 20 : 10}px ${color}88`,
+                        border: `2px solid ${darkMode ? "#070d1a" : "#f0f4f8"}`,
+                        transition: "all 0.3s cubic-bezier(0.34,1.56,0.64,1)",
+                        display: "flex", alignItems: "center", justifyContent: "center",
+                        zIndex: 2, position: "relative",
+                      }}>
+                        <div style={{
+                          width: isSelected ? 7 : 5, height: isSelected ? 7 : 5,
+                          borderRadius: "50%", background: "white", opacity: 0.9,
+                          transition: "all 0.3s",
+                        }} />
+                      </div>
 
-            {/* Markers */}
-            {LOCATIONS.map((loc) => {
-              const isSelected = selected?.id === loc.id;
-              const isHovered = hovered === loc.id;
-              const color = getRatingColor(loc.rating);
-
-              return (
-                <button
-                  key={loc.id}
-                  className="marker-btn"
-                  onClick={() => { setSelected(loc); setMapOffsetTarget({ x: (50 - loc.mapX) * 0.4, y: (45 - loc.mapY) * 0.4 }); }}
-                  onMouseEnter={() => setHovered(loc.id)}
-                  onMouseLeave={() => setHovered(null)}
-                  style={{
-                    position: "absolute",
-                    left: `${loc.mapX}%`, top: `${loc.mapY}%`,
-                    transform: "translate(-50%, -50%)",
-                    background: "none", border: "none", cursor: "pointer",
-                    display: "flex", flexDirection: "column", alignItems: "center",
-                    gap: 4, padding: 8, zIndex: isSelected ? 20 : 10,
-                    transition: "transform 0.3s cubic-bezier(0.34,1.56,0.64,1)",
-                  }}
-                >
-                  {/* Pulse ring */}
-                  <div style={{
-                    position: "absolute", width: isSelected ? 40 : 32, height: isSelected ? 40 : 32,
-                    borderRadius: "50%", border: `2px solid ${color}`,
-                    opacity: isSelected ? 0.6 : 0.2,
-                    transition: "all 0.4s ease",
-                    animation: isSelected ? "pulse 2s infinite" : "none",
-                  }} className="marker-ring" />
-
-                  {/* Main marker */}
-                  <div style={{
-                    width: isSelected ? 20 : 16, height: isSelected ? 20 : 16,
-                    borderRadius: "50%", background: color,
-                    boxShadow: `0 0 ${isSelected ? 20 : 10}px ${color}88`,
-                    border: `2px solid ${darkMode ? "#070d1a" : "#f0f4f8"}`,
-                    transition: "all 0.3s cubic-bezier(0.34,1.56,0.64,1)",
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                    zIndex: 2, position: "relative",
-                  }}>
-                    <div style={{
-                      width: isSelected ? 6 : 4, height: isSelected ? 6 : 4,
-                      borderRadius: "50%", background: "white", opacity: 0.9,
-                      transition: "all 0.3s",
-                    }} />
-                  </div>
-
-                  {/* Label */}
-                  {(isSelected || isHovered) && (
-                    <div className="card-anim" style={{
-                      position: "absolute", top: "100%", marginTop: 4,
-                      background: glass, backdropFilter: "blur(12px)",
-                      border: `1px solid ${border}`, borderRadius: 8,
-                      padding: "4px 10px", whiteSpace: "nowrap", pointerEvents: "none",
-                      zIndex: 30,
-                    }}>
-                      <div style={{ fontSize: 11, fontWeight: 600, color: text }}>{loc.name}</div>
-                      <div style={{ fontSize: 10, color, fontWeight: 600 }}>{loc.rating}/100</div>
+                      {/* Tooltip label */}
+                      {(isSelected || isHovered) && (
+                        <div className="card-anim" style={{
+                          position: "absolute", top: "calc(100% + 2px)", left: "50%",
+                          transform: "translateX(-50%)",
+                          background: glass, backdropFilter: "blur(12px)",
+                          border: `1px solid ${border}`, borderRadius: 8,
+                          padding: "4px 10px", whiteSpace: "nowrap", pointerEvents: "none",
+                          zIndex: 30,
+                        }}>
+                          <div style={{ fontSize: 11, fontWeight: 600, color: text }}>{loc.name}</div>
+                          <div style={{ fontSize: 10, color, fontWeight: 600, textAlign: "center" }}>{loc.rating}/100</div>
+                        </div>
+                      )}
                     </div>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+                  </OverlayView>
+                );
+              })}
+            </GoogleMap>
+          </LoadScript>
 
-          {/* Compass */}
-          <div style={{
-            position: "absolute", bottom: 20, right: sidebarOpen ? 380 : 20,
-            width: 40, height: 40, borderRadius: "50%",
-            background: glass, backdropFilter: "blur(12px)",
-            border: `1px solid ${border}`, display: "flex",
-            alignItems: "center", justifyContent: "center",
-            fontSize: 18, transition: "right 0.4s cubic-bezier(0.16,1,0.3,1)",
-          }}>🧭</div>
-
-          {/* Scale */}
+          {/* Coordinate badge */}
           <div style={{
             position: "absolute", bottom: 20, left: 20,
             background: glass, backdropFilter: "blur(8px)",
             border: `1px solid ${border}`, borderRadius: 8,
             padding: "6px 12px", fontSize: 10, color: textMuted,
             fontFamily: "'DM Mono', monospace", letterSpacing: "0.05em",
+            zIndex: 10, pointerEvents: "none",
           }}>
             40.7° N · 74.0° W · NYC Metro
           </div>
@@ -561,9 +542,7 @@ export default function RateMapAI() {
             </div>
 
             {/* Stats strip */}
-            <div style={{
-              display: "flex", gap: 0, borderBottom: `1px solid ${border}`,
-            }}>
+            <div style={{ display: "flex", gap: 0, borderBottom: `1px solid ${border}` }}>
               {[
                 { label: "Total", value: filtered.length, color: text },
                 { label: "Excellent", value: filtered.filter(l => l.rating >= 80).length, color: "#22c55e" },
